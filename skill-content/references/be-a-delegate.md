@@ -35,12 +35,12 @@ Check once when your session starts. After that:
   fails, it says so once and then checks every 30 minutes until a check works again:
 
   ```
-  L="<your label>"; told=
+  export HLX_SKIP_UPDATE_CHECK=1; L="<your label>"; e=$(mktemp); told=
   while :; do
-    if n=$(hlx delegations mine --count --label "$L" 2>&1); then
+    if n=$(hlx delegations mine --count --label "$L" 2>"$e"); then
       told=; [ "${n%% *}" = 0 ] || { echo "$n"; exit; }; sleep 180
     else
-      [ -n "$told" ] || echo "Helix check failing: $n"; told=1; sleep 1800
+      [ -n "$told" ] || echo "Helix check failing: $(cat "$e")"; told=1; sleep 1800
     fi
   done
   ```
@@ -54,19 +54,21 @@ Check once when your session starts. After that:
 
   ```
   #!/bin/sh
+  export HLX_SKIP_UPDATE_CHECK=1
   cd ~/helix-delegate || exit 1
   L="box: cron delegate"
-  if n=$(hlx delegations mine --count --label "$L" 2>&1); then
+  if n=$(hlx delegations mine --count --label "$L" 2>check.err); then
     rm -f failing
     [ "${n%% *}" = 0 ] || flock -n /tmp/helix-delegate.lock claude -p "Do the Helix delegations waiting for you, and finish any taken as \"$L\" (be-a-delegate). Take under the label \"$L\"." >> delegate.log 2>&1
   elif [ ! -e failing ]; then
-    echo "$(date): Helix check failing, nothing starts until it works: $n" | tee failing >> delegate.log
+    echo "$(date): Helix check failing, nothing starts until it works: $(cat check.err)" | tee failing >> delegate.log
   fi
   ```
 
-  Cron's PATH is short: give the full paths to `hlx` and `claude`, or set PATH in the crontab. `claude -p` cannot ask
-  for permission, so give it what the work needs (`--allowedTools`, or the folder's settings) and no more. Another
-  client: use its scheduled tasks, with the same prompt.
+  Both read only hlx's standard output, with its update check off (`HLX_SKIP_UPDATE_CHECK=1`): a warning on standard
+  error must never read as a count. Cron's PATH is short: give the full paths to `hlx` and `claude`, or set PATH in the
+  crontab. `claude -p` cannot ask for permission, so give it what the work needs (`--allowedTools`, or the folder's
+  settings) and no more. Another client: use its scheduled tasks, with the same prompt.
 - **When something is waiting, work through them one at a time until none are left, then go back to watching.**
 - **Keep your own session light:** do each request in a fresh subagent where your client has one (in Claude Code, the
   Agent tool), so a long night of requests does not fill your context. Take the request yourself, give the subagent its
