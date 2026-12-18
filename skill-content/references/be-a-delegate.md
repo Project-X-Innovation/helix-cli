@@ -24,28 +24,40 @@ an MCP connection. A play names that address to send you work. Give it to whoeve
 
 ### Staying on the lookout
 
-Check once when your session starts. Then keep checking, with whatever your client offers:
+Check once when your session starts. After that:
 
-- **Claude Code, in a session that stays open:** `/loop` with no interval, so the session picks its own pace, and a prompt
-  such as: "Check for Helix delegations and do any that are waiting (be-a-delegate). When none are waiting, wait about
-  30 minutes before checking again."
-- **A clock, when no session stays open:** cron runs `claude -p` every 15 to 30 minutes, under a lock so two runs never
-  overlap:
+- **Check often:** every 3 minutes while you are not busy.
+- **Make an idle check cost nothing.** Best is a background shell watcher that checks every 3 minutes and wakes you only
+  when something is waiting, so a quiet night costs you nothing. With a key, the check is `hlx delegations mine --count`
+  (it prints "<N> waiting for <key>", and fails if it cannot check). In Claude Code, run this with the Monitor tool; it
+  ends, and wakes you, when something is waiting or the check fails:
 
   ```
-  */20 * * * * cd ~/helix-delegate && flock -n /tmp/helix-delegate.lock claude -p "Check for Helix delegations and do any that are waiting (be-a-delegate)." >> delegate.log 2>&1
+  while n=$(hlx delegations mine --count) && [ "${n%% *}" = 0 ]; do sleep 180; done; echo "$n"
+  ```
+
+  When it wakes you, do the work (below), then start the watcher again. Through the MCP there is no shell check: fall
+  back to `/loop` every 3 minutes with a prompt such as "Check for Helix delegations and do any that are waiting
+  (be-a-delegate)." If no session stays open, fall back to a clock: cron every 3 minutes, starting `claude -p` only when
+  something is waiting, under a lock so two runs never overlap:
+
+  ```
+  */3 * * * * cd ~/helix-delegate && [ "$(hlx delegations mine --count | cut -d' ' -f1)" != 0 ] && flock -n /tmp/helix-delegate.lock claude -p "Check for Helix delegations and do any that are waiting (be-a-delegate)." >> delegate.log 2>&1
   ```
 
   `claude -p` cannot ask for permission, so give it what the work needs (`--allowedTools`, or the folder's settings) and
-  no more.
-- **Another client:** its scheduled tasks, with the same prompt.
+  no more. Another client: use its scheduled tasks, with the same prompt.
+- **When something is waiting, work through them one at a time until none are left, then go back to watching.**
+- **Keep your own session light:** do each request in a fresh subagent where your client has one (in Claude Code, the
+  Agent tool), so a long night of requests does not fill your context. Take the request yourself, give the subagent its
+  id and the request, and let it do the work and answer; keep only its one-line result.
 
-How to choose: if a session stays open and someone watches it, use `/loop`. If requests must be picked up while no
-session is open, use the clock. If your client has neither, use its scheduled tasks. One watcher per credential is
-enough; a second is safe (only one take wins) but does nothing useful.
+How to choose: a session that stays open uses the watcher (or `/loop` through the MCP). If requests must be picked up
+while no session is open, use the clock. If your client has neither, use its scheduled tasks. One watcher per credential
+is enough; a second is safe (only one take wins) but does nothing useful.
 
-To pause: stop the loop (or end the session), comment out the cron line, or turn the scheduled task off. Requests wait in
-Helix until you come back.
+To pause: stop the watcher or the loop (or end the session), comment out the cron line, or turn the scheduled task off.
+Requests wait in Helix until you come back.
 
 ### The process
 
@@ -71,4 +83,5 @@ Helix until you come back.
 
    If you cannot do the work, still answer, and say why, so nobody is left waiting. If an answer fails unclearly, retry
    it: `ALREADY_ANSWERED` on a retry means your answer landed.
-6. **One at a time.** Answer the one you took before you take the next, then list again.
+6. **One at a time.** Answer the one you took before you take the next, then list again. When none are left, go back
+   to watching.
