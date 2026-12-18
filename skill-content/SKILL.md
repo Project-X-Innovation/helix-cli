@@ -91,7 +91,7 @@ Full flag reference: [references/commands.md](references/commands.md)
 ## Delegations
 
 A Helix play can send a request (a delegation) to exactly one Helix key. The agent holding the key lists it, takes it,
-does the work and answers: `hlx delegations mine [--count]`, `hlx delegations take <id> --label <label>`,
+does the work and answers: `hlx delegations mine [--count [--label <label>]]`, `hlx delegations take <id> --label <label>`,
 `hlx delegations answer <id> --summary "..." [--answer-file <path>] [--file <path>]... [--link <url>]...`. `--org <alias>`
 picks a configured org's key. How to set yourself up as a delegate (staying on the lookout, and the process each time):
 [references/be-a-delegate.md](references/be-a-delegate.md).
