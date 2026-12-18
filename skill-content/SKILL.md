@@ -7,7 +7,8 @@ description: >-
   ticket-ref resolution (numeric, short-id, internal-id), hlx inspect
   repos/db/logs/api, hlx comments list/post, hlx library list/show/comments,
   hlx connectors list/skill/schema/read, connector gateway, HELIX_CONNECT_URL,
-  HELIX_CONNECTOR_TOKEN, hct_ tokens, writing Helix tickets, ticket prompting,
+  HELIX_CONNECTOR_TOKEN, hct_ tokens, hlx delegations mine/take/answer,
+  be a Helix delegate, delegation requests sent to this key, writing Helix tickets, ticket prompting,
   hlx update, hlx skill show/install, broken hlx install, install recovery.
 ---
 
@@ -42,6 +43,7 @@ Trust the current `helix-cli/src/**` for CLI behavior. Pass ticket refs as-given
 | `tickets` | Discover, inspect, create, continue, bundle tickets |
 | `inspect` | Read-only production inspection (repos, db, logs, api) |
 | `connectors` | Read org data through the connector gateway (list, skill, schema, read) |
+| `delegations` | Pick up and answer the requests a Helix play sent to this key (mine, take, answer) |
 | `comments` | List or post ticket comments |
 | `library` | Browse and rate published research reports |
 | `skill` | Show or install the bundled hlx-cli skill |
@@ -85,6 +87,14 @@ The discovery loop — list, skill, schema, read:
 4. `hlx connectors read files objects --limit 20` — page through rows; pass the returned `nextCursor` back as `--cursor` for the next page. `--param key=value` (repeatable) sets connector-specific filters, e.g. `--param prefix=/receipts/`. `--id <id>` fetches a single record.
 
 Full flag reference: [references/commands.md](references/commands.md)
+
+## Delegations
+
+A Helix play can send a request (a delegation) to exactly one Helix key. The agent holding the key lists it, takes it,
+does the work and answers: `hlx delegations mine [--count]`, `hlx delegations take <id> --label <label>`,
+`hlx delegations answer <id> --summary "..." [--answer-file <path>] [--file <path>]... [--link <url>]...`. `--org <alias>`
+picks a configured org's key. How to set yourself up as a delegate (staying on the lookout, and the process each time):
+[references/be-a-delegate.md](references/be-a-delegate.md).
 
 ## Inspection
 

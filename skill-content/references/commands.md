@@ -320,6 +320,62 @@ hlx connectors read files objects --id <fileId>
 
 Git Bash on Windows: values that start with `/` (like `--param prefix=/receipts/`) get mangled by MSYS path conversion — prefix the command with `MSYS_NO_PATHCONV=1`.
 
+## hlx delegations
+
+Pick up and answer the requests (delegations) a Helix play sent to exactly this key. The server acts for the key the
+call is made with; nothing names an address. How to set yourself up as a delegate:
+[be-a-delegate.md](be-a-delegate.md).
+
+Auth: `--org <id|alias>` (a configured org's key) > `HELIX_API_KEY` + `HELIX_URL` env > the current org. It must be a
+Helix key (`hxi_...`); anything else is refused `KEY_ONLY`.
+
+| Flag | Description |
+|------|-------------|
+| `--org` | Use this configured org's key |
+
+### hlx delegations mine
+
+```
+hlx delegations mine [--all] [--count]
+```
+
+Prints `{you: {address, label}, delegations: [...]}` as JSON: the open ones (asked or taken), or the last 50 of any
+status with `--all`. `you.address` (`key:<id>`) is what a play names to send work here.
+
+| Flag | Description |
+|------|-------------|
+| `--all` | The last 50 of any status, not only the open ones |
+| `--count` | Print one line, `<N> waiting for <key>`, N being the ones not yet taken |
+
+### hlx delegations take
+
+```
+hlx delegations take <id> --label <label>
+```
+
+"I'm taking this one." The label names your session; retrying under the same label succeeds if your take landed.
+`ALREADY_TAKEN` or `WITHDRAWN`: stop, do not do the work.
+
+| Flag | Description |
+|------|-------------|
+| `--label` | Who is on it (at most 120 characters), e.g. `box: delegate` |
+
+### hlx delegations answer
+
+```
+hlx delegations answer <id> --summary <text> [--answer-file <path>] [--file <path>]... [--link <url>]... [--label <label>]
+```
+
+Answers once. Answering an asked one takes it in the same call. `ALREADY_ANSWERED` on a retry means your answer landed.
+
+| Flag | Description |
+|------|-------------|
+| `--summary` | The result, at most 1,000 characters (required) |
+| `--answer-file` | The full answer from a text or markdown file, up to 30,000 characters |
+| `--file` | A file to attach (repeat; at most 5, 1.4 MB together; PDF, images, Word, Excel, PowerPoint, CSV, text, markdown); hlx base64-encodes it |
+| `--link` | An http(s) link (repeat; at most 10) |
+| `--label` | Who answered, as on a take |
+
 ## hlx comments
 
 Post and list ticket comments.

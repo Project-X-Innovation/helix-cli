@@ -16,6 +16,7 @@ import { runLibrary } from "./library/index.js";
 import { runPreview } from "./preview/index.js";
 import { runPlaybook } from "./playbook/index.js";
 import { runConnectors } from "./connectors/index.js";
+import { runDelegations } from "./delegations/index.js";
 
 const args = process.argv.slice(2);
 const command = args[0];
@@ -56,6 +57,9 @@ Usage:
   hlx connectors skill <name>     Print a connector's SKILL.md
   hlx connectors schema <name> [resource]  Print a connector's $schema
   hlx connectors read <name> <resource> [--limit N] [--cursor C] [--id <id>]
+  hlx delegations mine [--count]  List requests a Helix play sent to this key
+  hlx delegations take <id> --label <label>
+  hlx delegations answer <id> --summary <text> [--answer-file f] [--file f]... [--link url]...
   hlx inspect repos               List repositories and inspection types
   hlx inspect db --repo <name> "<sql>"
   hlx inspect logs --repo <name> "<query>"
@@ -145,6 +149,11 @@ try {
       // Connector auth is self-contained (--url/--token flags, HELIX_CONNECT_URL /
       // HELIX_CONNECTOR_TOKEN env, org config url fallback) — no hxi_ config required.
       await runConnectors(args.slice(1));
+      break;
+
+    case "delegations":
+      // The key's own calls (hxi_): --org, else HELIX_API_KEY + HELIX_URL, else the current org.
+      await runDelegations(args.slice(1));
       break;
 
     case "skill":
