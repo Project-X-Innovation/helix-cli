@@ -5,7 +5,7 @@ import { join } from "node:path";
 
 import { delegationsRequest, DelegationApiError, formatDelegationError, resolveDelegateConfig, toDelegationApiError } from "./http.js";
 import { answerBody, cmdAnswer, cmdMine, cmdTake, contentTypeOf, countLine, FILES_TOTAL_MAX_BYTES } from "./commands.js";
-import { allFlags, positionals } from "./index.js";
+import { allFlags, flagValue, positionals } from "./index.js";
 import { getSkillContentDir } from "../skill/paths.js";
 
 const KEY = { apiKey: "hxi_test", url: "https://helix.example/lab", orgId: "org-1", orgName: "Org" };
@@ -29,7 +29,8 @@ const MINE = {
   you: { address: "key:k-1", label: "key 'box'" },
   delegations: [
     { id: "d-1", status: "ASKED", title: "Count the pallets" },
-    { id: "d-2", status: "TAKEN", title: "Check the invoice" },
+    { id: "d-2", status: "TAKEN", title: "Check the invoice", takenLabel: "box: cron delegate" },
+    { id: "d-4", status: "TAKEN", title: "Price the quote", takenLabel: "laptop" },
     { id: "d-3", status: "ASKED", title: "Find the PO" },
   ],
 };
@@ -94,6 +95,20 @@ describe("hlx delegations mine", () => {
     assert.strictEqual(await cmdMine(KEY, { count: true, fetchImpl: impl }), "2 waiting for key 'box'");
     assert.strictEqual(countLine({ you: MINE.you, delegations: [] }), "0 waiting for key 'box'");
   });
+
+  it("--count --label also counts the ones taken under that label and not answered, and says so", async () => {
+    const { impl } = fakeFetch(200, MINE);
+    assert.strictEqual(
+      await cmdMine(KEY, { count: true, label: "box: cron delegate", fetchImpl: impl }),
+      `3 waiting for key 'box' (2 not taken, 1 taken as "box: cron delegate" and not answered)`,
+    );
+    // A half-done take alone wakes the watcher: nothing is ASKED, yet the count is 1.
+    const halfDone = { you: MINE.you, delegations: [MINE.delegations[1]] };
+    assert.strictEqual(countLine(halfDone), "0 waiting for key 'box'");
+    assert.match(countLine(halfDone, "box: cron delegate"), /^1 waiting for key 'box' \(0 not taken, 1 taken as/);
+    // Another session's take is not this delegate's to finish.
+    assert.match(countLine(halfDone, "laptop"), /^0 waiting /);
+  });
 });
 
 describe("hlx delegations take", () => {
@@ -147,6 +162,17 @@ describe("argument parsing", () => {
     assert.deepStrictEqual(allFlags(args, "--file"), ["a.pdf", "b.csv"]);
     assert.deepStrictEqual(allFlags(args, "--link"), ["https://a"]);
     assert.throws(() => allFlags(["--file"], "--file"), /needs a value/);
+  });
+
+  it("a value flag with no value, or with another flag where its value should be, is an error, never a default", () => {
+    assert.throws(() => flagValue(["--count", "--org"], "--org"), /--org needs a value/);
+    assert.throws(() => flagValue(["--org", ""], "--org"), /--org needs a value/);
+    assert.throws(() => flagValue(["d2", "--summary", "--file", "a.txt"], "--summary"), /--summary needs a value/);
+    assert.throws(() => flagValue(["d2", "--label", "--org", "p"], "--label"), /--label needs a value/);
+    assert.throws(() => flagValue(["--answer-file"], "--answer-file"), /--answer-file needs a value/);
+    assert.throws(() => flagValue(["--org", "a", "--org", "b"], "--org"), /more than once/);
+    assert.strictEqual(flagValue(["--summary", "Done: 3 pallets"], "--summary"), "Done: 3 pallets");
+    assert.strictEqual(flagValue(["--count"], "--org"), undefined);
   });
 });
 

@@ -1,4 +1,4 @@
-import { getFlag, hasFlag, isHelpRequested } from "../lib/flags.js";
+import { hasFlag, isHelpRequested } from "../lib/flags.js";
 import { DelegationApiError, formatDelegationError, resolveDelegateConfig } from "./http.js";
 import { cmdAnswer, cmdMine, cmdTake } from "./commands.js";
 
@@ -19,13 +19,24 @@ export function positionals(args: string[]): string[] {
   return result;
 }
 
+/**
+ * The value of a flag given at most once, or undefined when it is absent. A flag given with no value, or followed by
+ * another flag, is an error: never a silent default (an empty --org would act on the current org) and never the next
+ * flag as the value (--summary --file x would send "--file" as the summary). Exported for tests.
+ */
+export function flagValue(args: string[], flag: string): string | undefined {
+  const values = allFlags(args, flag);
+  if (values.length > 1) throw new Error(`${flag} is given more than once.`);
+  return values[0];
+}
+
 /** Every value of a repeatable flag, in order. Exported for tests. */
 export function allFlags(args: string[], flag: string): string[] {
   const values: string[] = [];
   for (let i = 0; i < args.length; i++) {
     if (args[i] !== flag) continue;
     const value = args[i + 1];
-    if (value === undefined || value.startsWith("--")) throw new Error(`${flag} needs a value.`);
+    if (value === undefined || value === "" || value.startsWith("--")) throw new Error(`${flag} needs a value.`);
     values.push(value);
     i++;
   }
@@ -35,7 +46,7 @@ export function allFlags(args: string[], flag: string): string[] {
 function delegationsUsage(exitCode: number = 1): never {
   const output = exitCode === 0 ? console.log : console.error;
   output(`Usage:
-  hlx delegations mine [--all] [--count]       List the delegations sent to this key, and its address (you.address)
+  hlx delegations mine [--all] [--count] [--label <l>]  List the delegations sent to this key, and its address (you.address)
   hlx delegations take <id> --label <label>    "I'm taking this one"; the label names your session
   hlx delegations answer <id> --summary <text> [--answer-file <path>] [--file <path>]... [--link <url>]... [--label <label>]
 
@@ -59,14 +70,15 @@ export async function runDelegations(args: string[]): Promise<void> {
     switch (subcommand) {
       case "mine": {
         if (isHelpRequested(rest)) {
-          console.log(`Usage: hlx delegations mine [--all] [--count] [--org <id|alias>]
+          console.log(`Usage: hlx delegations mine [--all] [--count [--label <label>]] [--org <id|alias>]
 
 Prints {you: {address, label}, delegations: [...]} as JSON: the open ones (asked or taken), or the last 50 of any status with --all.
---count prints one line instead: "<N> waiting for <key>", N being the ones not yet taken.`);
+--count prints one line instead: "<N> waiting for <key>", N being the ones not yet taken. With --label, N also counts the
+ones taken under that label and not answered (a take left half done), and the line says how many of each.`);
           process.exit(0);
         }
-        const config = resolveDelegateConfig(getFlag(rest, "--org"));
-        console.log(await cmdMine(config, { all: hasFlag(rest, "--all"), count: hasFlag(rest, "--count") }));
+        const config = resolveDelegateConfig(flagValue(rest, "--org"));
+        console.log(await cmdMine(config, { all: hasFlag(rest, "--all"), count: hasFlag(rest, "--count"), label: flagValue(rest, "--label") }));
         break;
       }
 
@@ -82,8 +94,8 @@ Retrying with the same label succeeds if your take landed. ALREADY_TAKEN or WITH
           console.error("Error: <id> is required. Usage: hlx delegations take <id> --label <label>");
           process.exit(1);
         }
-        const config = resolveDelegateConfig(getFlag(rest, "--org"));
-        console.log(await cmdTake(config, id, { label: getFlag(rest, "--label") }));
+        const config = resolveDelegateConfig(flagValue(rest, "--org"));
+        console.log(await cmdTake(config, id, { label: flagValue(rest, "--label") }));
         break;
       }
 
@@ -99,19 +111,19 @@ ALREADY_ANSWERED on a retry means your answer landed.`);
           process.exit(0);
         }
         const [id] = positionals(rest);
-        const summary = getFlag(rest, "--summary");
+        const summary = flagValue(rest, "--summary");
         if (!id || summary === undefined) {
           console.error("Error: <id> and --summary are required. Usage: hlx delegations answer <id> --summary <text>");
           process.exit(1);
         }
-        const config = resolveDelegateConfig(getFlag(rest, "--org"));
+        const config = resolveDelegateConfig(flagValue(rest, "--org"));
         console.log(
           await cmdAnswer(config, id, {
             summary,
-            answerFile: getFlag(rest, "--answer-file"),
+            answerFile: flagValue(rest, "--answer-file"),
             files: allFlags(rest, "--file"),
             links: allFlags(rest, "--link"),
-            label: getFlag(rest, "--label"),
+            label: flagValue(rest, "--label"),
           }),
         );
         break;

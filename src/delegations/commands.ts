@@ -4,7 +4,7 @@ import type { HxConfig } from "../lib/config.js";
 import { delegationsRequest, type FetchLike } from "./http.js";
 
 type You = { address: string; label: string };
-type Line = { id: string; status: string; title: string };
+type Line = { id: string; status: string; title: string; takenLabel?: string | null };
 type MineResult = { you: You; delegations: Line[] };
 
 /** What the server takes in one answer (it checks again, authoritatively). */
@@ -40,19 +40,29 @@ export function contentTypeOf(path: string): string {
   return type;
 }
 
-/** One line for `--count`: how many are waiting to be taken, and for which credential. */
-export function countLine(result: MineResult): string {
-  const waiting = result.delegations.filter((d) => d.status === "ASKED").length;
-  return `${waiting} waiting for ${result.you.label}`;
+/**
+ * One line for `--count`: how many need this delegate, and for which credential. That is the ones not yet taken, plus,
+ * given the label a delegate takes under, the ones taken under that label and not answered: a take left half done (a
+ * crash, a timeout) that the next run must finish. The count comes first, so `${n%% *}` reads it.
+ */
+export function countLine(result: MineResult, label?: string): string {
+  const asked = result.delegations.filter((d) => d.status === "ASKED").length;
+  const line = (n: number) => `${n} waiting for ${result.you.label}`;
+  if (label === undefined) return line(asked);
+  const mine = result.delegations.filter((d) => d.status === "TAKEN" && d.takenLabel === label).length;
+  return `${line(asked + mine)} (${asked} not taken, ${mine} taken as "${label}" and not answered)`;
 }
 
-export async function cmdMine(config: HxConfig, options: { all?: boolean; count?: boolean; fetchImpl?: FetchLike; timeoutMs?: number }): Promise<string> {
+export async function cmdMine(
+  config: HxConfig,
+  options: { all?: boolean; count?: boolean; label?: string; fetchImpl?: FetchLike; timeoutMs?: number },
+): Promise<string> {
   const result = (await delegationsRequest(config, "GET", "/mine", {
     query: options.all ? { include: "all" } : {},
     fetchImpl: options.fetchImpl,
     timeoutMs: options.timeoutMs,
   })) as MineResult;
-  return options.count ? countLine(result) : JSON.stringify(result, null, 2);
+  return options.count ? countLine(result, options.label) : JSON.stringify(result, null, 2);
 }
 
 export async function cmdTake(config: HxConfig, id: string, options: { label?: string; fetchImpl?: FetchLike }): Promise<string> {

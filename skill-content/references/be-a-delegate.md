@@ -28,25 +28,45 @@ Check once when your session starts. After that:
 
 - **Check often:** every 3 minutes while you are not busy.
 - **Make an idle check cost nothing.** Best is a background shell watcher that checks every 3 minutes and wakes you only
-  when something is waiting, so a quiet night costs you nothing. With a key, the check is `hlx delegations mine --count`
-  (it prints "<N> waiting for <key>", and fails if it cannot check). In Claude Code, run this with the Monitor tool; it
-  ends, and wakes you, when something is waiting or the check fails:
+  when something needs you, so a quiet night costs you nothing. With a key, the check is
+  `hlx delegations mine --count --label "<your label>"`: it prints "<N> waiting for <key> (...)", N counting the requests
+  not yet taken plus those taken under your label and never answered (a take left half done), and it fails if it cannot
+  check. In Claude Code, run this with the Monitor tool. It ends, waking you, when something needs you. If the check
+  fails, it says so once and then checks every 30 minutes until a check works again:
 
   ```
-  while n=$(hlx delegations mine --count) && [ "${n%% *}" = 0 ]; do sleep 180; done; echo "$n"
+  L="<your label>"; told=
+  while :; do
+    if n=$(hlx delegations mine --count --label "$L" 2>&1); then
+      told=; [ "${n%% *}" = 0 ] || { echo "$n"; exit; }; sleep 180
+    else
+      [ -n "$told" ] || echo "Helix check failing: $n"; told=1; sleep 1800
+    fi
+  done
   ```
 
-  When it wakes you, do the work (below), then start the watcher again. Through the MCP there is no shell check: fall
-  back to `/loop` every 3 minutes with a prompt such as "Check for Helix delegations and do any that are waiting
-  (be-a-delegate)." If no session stays open, fall back to a clock: cron every 3 minutes, starting `claude -p` only when
-  something is waiting, under a lock so two runs never overlap:
+  When it wakes you, do the work (below), then start the watcher again; start it again too when Monitor ends it on
+  time. If it says the check is failing, tell your user once. Through the MCP there is no shell check: fall back to
+  `/loop` every 3 minutes with a prompt such as "Check for Helix delegations and do any that are waiting
+  (be-a-delegate)." If no session stays open, fall back to a clock: cron runs a script every 3 minutes
+  (`*/3 * * * * ~/helix-delegate/check.sh`) that starts `claude -p` only when something needs it, under a lock so two
+  runs never overlap. While the check fails it starts nothing, and it writes the failure to `delegate.log` once:
 
   ```
-  */3 * * * * cd ~/helix-delegate && [ "$(hlx delegations mine --count | cut -d' ' -f1)" != 0 ] && flock -n /tmp/helix-delegate.lock claude -p "Check for Helix delegations and do any that are waiting (be-a-delegate)." >> delegate.log 2>&1
+  #!/bin/sh
+  cd ~/helix-delegate || exit 1
+  L="box: cron delegate"
+  if n=$(hlx delegations mine --count --label "$L" 2>&1); then
+    rm -f failing
+    [ "${n%% *}" = 0 ] || flock -n /tmp/helix-delegate.lock claude -p "Do the Helix delegations waiting for you, and finish any taken as \"$L\" (be-a-delegate). Take under the label \"$L\"." >> delegate.log 2>&1
+  elif [ ! -e failing ]; then
+    echo "$(date): Helix check failing, nothing starts until it works: $n" | tee failing >> delegate.log
+  fi
   ```
 
-  `claude -p` cannot ask for permission, so give it what the work needs (`--allowedTools`, or the folder's settings) and
-  no more. Another client: use its scheduled tasks, with the same prompt.
+  Cron's PATH is short: give the full paths to `hlx` and `claude`, or set PATH in the crontab. `claude -p` cannot ask
+  for permission, so give it what the work needs (`--allowedTools`, or the folder's settings) and no more. Another
+  client: use its scheduled tasks, with the same prompt.
 - **When something is waiting, work through them one at a time until none are left, then go back to watching.**
 - **Keep your own session light:** do each request in a fresh subagent where your client has one (in Claude Code, the
   Agent tool), so a long night of requests does not fill your context. Take the request yourself, give the subagent its
