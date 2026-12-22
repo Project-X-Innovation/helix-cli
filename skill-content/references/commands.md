@@ -11,12 +11,15 @@ The CLI authenticates via one of two methods:
    - `HELIX_URL` — the Helix server URL
 
 2. **Config file** (interactive use):
-   - Run `hlx login` or `hlx token add` to configure credentials.
+   - Run `hlx token add` to configure credentials.
    - Config is stored at `~/.hlx/config.json`.
 
 ## hlx login
 
 Authenticate with a Helix server.
+
+Known problem: `hlx login` saves the older single-key config, which the other commands ignore, so they still answer
+`Not authenticated`. Use `hlx token add` instead.
 
 ```
 hlx login <server-url>          Open browser for OAuth login
@@ -38,7 +41,7 @@ hlx token add --token <key> [--url <server>] [--name <alias>] [--current]
 | Flag | Required | Description |
 |------|----------|-------------|
 | `--token` | Yes | The API key (hxi_...) |
-| `--url` | No | Server URL (uses default if omitted) |
+| `--url` | Only for the first org | Server URL (defaults to the first configured org's) |
 | `--name` | No | Alias for the org entry |
 | `--current` | No | Set this org as the active one |
 
@@ -54,7 +57,7 @@ hlx org switch <org-id-or-alias> Switch to a different org
 
 ### hlx org current
 
-Show the currently active organization name and server URL.
+Show the active organization's name and ID, and the user the key belongs to.
 
 ### hlx org list
 
@@ -75,19 +78,18 @@ Discover, inspect, and manage tickets.
 ### hlx tickets list
 
 ```
-hlx tickets list [--search <text>] [--user <email>] [--status <status>] [--status-not-in <s1,s2>] [--archived] [--sprint <id>] [--json] [--limit <N>]
+hlx tickets list [--search <text>] [--user <email>] [--status <status>] [--status-not-in <s1,s2>] [--archived] [--sprint <id>] [--json]
 ```
 
 | Flag | Description |
 |------|-------------|
-| `--search` | Filter tickets by text search |
-| `--user` | Filter by user email |
+| `--search` | Filter tickets by title |
+| `--user` | Filter by reporter, by email or name |
 | `--status` | Filter by status |
 | `--status-not-in` | Exclude tickets with these statuses (comma-separated) |
 | `--archived` | Include archived tickets |
 | `--sprint` | Filter by sprint ID |
 | `--json` | Output as JSON |
-| `--limit` | Maximum number of tickets to return |
 
 ### hlx tickets latest
 
@@ -199,6 +201,93 @@ hlx tickets bundle <ticket-ref> --out <dir> [--run <runId>]
 |------|----------|-------------|
 | `--out` | Yes | Output directory for the bundle |
 | `--run` | No | Specify a particular run ID (defaults to latest run) |
+
+Ticket references accept: internal ID, short ID (e.g. BLD-339), or ticket number (e.g. 339).
+
+## hlx goals
+
+Create and manage Goals. The server answers `Goals feature is not available.` where the feature is off.
+
+### hlx goals create
+
+```
+hlx goals create --title <title> --description <desc> [--repos <name1,name2>] [--max-children <n>] [--require-approval] [--sprint <id>]
+```
+
+| Flag | Required | Description |
+|------|----------|-------------|
+| `--title` | Yes | Goal title |
+| `--description` | Yes | Goal description |
+| `--repos` | No | Comma-separated repository names, keys, or internal IDs |
+| `--max-children` | No | Maximum number of child tickets (a positive integer) |
+| `--require-approval` | No | Turn approval mode on |
+| `--sprint` | No | Sprint ID |
+
+### hlx goals list
+
+```
+hlx goals list [--status <status>] [--limit <n>] [--json]
+```
+
+| Flag | Description |
+|------|-------------|
+| `--status` | Filter by status |
+| `--limit` | Maximum number of goals to print (default 20) |
+| `--json` | Output as JSON, with full goal IDs (the plain list shortens them) |
+
+### hlx goals get
+
+```
+hlx goals get <goalId> [--json]
+```
+
+Show the goal's status, latest evaluation, child tickets and roadmap. Goal commands need the full internal ID.
+
+### hlx goals terminate
+
+```
+hlx goals terminate <goalId> --verdict <complete|failed>
+```
+
+End a goal. `--verdict` is required.
+
+### hlx goals resume
+
+```
+hlx goals resume <goalId>
+```
+
+## hlx playbook
+
+Run and review compliance checks for playbook rules.
+
+### hlx playbook check
+
+```
+hlx playbook check <ruleId> [--json]
+```
+
+Start a check and poll it every 5 seconds, for up to 10 minutes. Exits 0 on `PASS`, and 1 on `FAIL`, `ERROR` or a
+timeout. With `--json`, progress lines are still printed before the JSON.
+
+### hlx playbook checks
+
+```
+hlx playbook checks <ruleId> [--json]
+```
+
+List the rule's check history.
+
+## hlx preview
+
+### hlx preview db-url
+
+```
+hlx preview db-url <ticket-ref>
+```
+
+Print the connection URI of the ticket's latest Neon preview branch to stdout. The URI contains the database
+credentials: do not log or share it. Fails if the ticket has no preview database branch.
 
 Ticket references accept: internal ID, short ID (e.g. BLD-339), or ticket number (e.g. 339).
 
@@ -336,7 +425,7 @@ Helix key (`hxi_...`); anything else is refused `KEY_ONLY`.
 ### hlx delegations mine
 
 ```
-hlx delegations mine [--all] [--count]
+hlx delegations mine [--all] [--count [--label <label>]]
 ```
 
 Prints `{you: {address, label}, delegations: [...]}` as JSON: the open ones (asked or taken), or the last 50 of any
@@ -346,6 +435,7 @@ status with `--all`. `you.address` (`key:<id>`) is what a play names to send wor
 |------|-------------|
 | `--all` | The last 50 of any status, not only the open ones |
 | `--count` | Print one line, `<N> waiting for <key>`, N being the ones not yet taken |
+| `--label` | With `--count`: also count the ones taken under this label and not answered (a take left half done) |
 
 ### hlx delegations take
 
@@ -383,14 +473,15 @@ Post and list ticket comments.
 ### hlx comments list
 
 ```
-hlx comments list [--ticket <ref>] [--helix-only] [--since <iso-date>]
+hlx comments list [--ticket <ref>] [--helix-only] [--since <iso-date>] [--json]
 ```
 
 | Flag | Description |
 |------|-------------|
-| `--ticket` | Ticket reference to filter comments |
-| `--helix-only` | Show only Helix-generated comments |
+| `--ticket` | Ticket reference. Without it: `HELIX_TICKET_ID`, then the first positional argument |
+| `--helix-only` | Show only comments tagged for Helix |
 | `--since` | Show comments after this ISO 8601 date |
+| `--json` | Output as JSON, with comment IDs |
 
 ### hlx comments post
 
@@ -400,7 +491,7 @@ hlx comments post [--ticket <ref>] <message>
 
 | Flag | Description |
 |------|-------------|
-| `--ticket` | Ticket reference to post the comment to |
+| `--ticket` | Ticket reference to post the comment to. Without it: `HELIX_TICKET_ID` |
 
 ## hlx library
 

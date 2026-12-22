@@ -106,6 +106,8 @@ This downloads a fresh copy from GitHub releases and replaces the broken files.
 
 ## Auto-update
 
+Set `HLX_SKIP_UPDATE_CHECK=1` to skip the check for one command, for example in a script that reads hlx's output.
+
 - `hlx update --enable-auto` — enables automatic update checks before each command invocation.
 - `hlx update --disable-auto` — disables automatic update checks.
 
