@@ -6,7 +6,8 @@ description: >-
   list/latest/get/create/rerun/continue/artifacts/artifact/bundle/update-description,
   ticket-ref resolution (numeric, short-id, internal-id), hlx inspect
   repos/db/logs/api, hlx comments list/post, hlx library list/show/comments,
-  hlx connectors list/skill/schema/read, connector gateway, HELIX_CONNECT_URL,
+  hlx goals create/list/get/terminate/resume, hlx playbook check/checks,
+  hlx preview db-url, hlx connectors list/skill/schema/read, connector gateway, HELIX_CONNECT_URL,
   HELIX_CONNECTOR_TOKEN, hct_ tokens, hlx delegations mine/take/answer,
   be a Helix delegate, delegation requests sent to this key, writing Helix tickets, ticket prompting,
   hlx update, hlx skill show/install, broken hlx install, install recovery.
@@ -14,7 +15,7 @@ description: >-
 
 ## Workflow
 
-1. Authenticate: set `HELIX_API_KEY` and `HELIX_URL` env vars, or run `hlx login <server-url>`.
+1. Authenticate: set `HELIX_API_KEY` and `HELIX_URL` env vars, or run `hlx token add --token <key> --url <server-url>`. Do not rely on `hlx login`: see Guardrails.
 2. Verify org: `hlx org current`. Switch if needed: `hlx org switch <alias>`.
 3. Discover tickets: `hlx tickets list` or `hlx tickets latest`.
 4. Inspect a ticket: `hlx tickets get <ref>` — refs accept numeric ID, short ID (e.g. BLD-339), or internal ID.
@@ -22,15 +23,17 @@ description: >-
 6. Create a ticket: `hlx tickets create --title "..." --repos my-app --description "..."`.
 7. Continue work: `hlx tickets continue <ref> "context"`.
 8. Inspect production: `hlx inspect repos`, then `hlx inspect db --repo <name> --query "..."`.
-9. Post a comment: `hlx comments post "message"`.
+9. Post a comment: `hlx comments post --ticket <ref> "message"` (`--ticket` can be left out when `HELIX_TICKET_ID` is set).
 
 Trust the current `helix-cli/src/**` for CLI behavior. Pass ticket refs as-given — the CLI resolves them. Switch orgs before working in a repo that lives in a different org.
 
 ## Guardrails
 
-- **Auth required.** Most commands need `HELIX_API_KEY`/`HELIX_URL` or a stored config via `hlx login`.
+- **Auth required.** Most commands need `HELIX_API_KEY`/`HELIX_URL` or a stored config via `hlx token add`.
+- **`hlx login` does not authenticate later commands.** It saves the older single-key config, which every other command ignores (`Not authenticated`). Add the key with `hlx token add`.
 - **`hlx inspect *` is read-only.** Do not create, update, or delete production records through inspection.
 - **Do not log full tokens.** Use `hlx org list` which masks tokens automatically.
+- **`hlx preview db-url` prints a database credential.** Do not log it, commit it or paste it into a ticket.
 - **Verify org context.** Run `hlx org current` before commands that target a specific organization.
 
 ## Commands at a glance
@@ -41,6 +44,9 @@ Trust the current `helix-cli/src/**` for CLI behavior. Pass ticket refs as-given
 | `token` | Add an API token directly |
 | `org` | Manage organization context (current, list, switch) |
 | `tickets` | Discover, inspect, create, continue, bundle tickets |
+| `goals` | Create, list, view, terminate and resume Goals |
+| `playbook` | Run a rule's compliance check, or list its check history |
+| `preview` | Print a ticket's Neon preview branch connection URI |
 | `inspect` | Read-only production inspection (repos, db, logs, api) |
 | `connectors` | Read org data through the connector gateway (list, skill, schema, read) |
 | `delegations` | Pick up and answer the requests a Helix play sent to this key (mine, take, answer) |
@@ -106,10 +112,10 @@ See [references/ticket-prompting.md](references/ticket-prompting.md) for the tic
 
 ## Install and update
 
-Install supports GitHub release assets, while update prefers the current install channel and falls back to npm LTS when needed.
+Install and update both use the `latest` GitHub release, built from `main`. There is no npm fallback.
 
 - **Install:** Download `helix-cli.tgz` from the GitHub Releases page, extract, and verify `dist/index.js` exists.
-- **Update:** Run `hlx update`. Lab installs try GitHub release assets first; if that fails, the CLI falls back to npm LTS.
+- **Update:** Run `hlx update`. An npm install is switched to the GitHub release the first time it updates.
 - **Recovery:** See [references/recovery.md](references/recovery.md).
 
 ## Source of truth
